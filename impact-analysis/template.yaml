@@ -3,7 +3,7 @@
 # Runs the `impact-analysis` skill (skills/impact-analysis.yaml) against the
 # selected entity and its catalog relations, then publishes the result as a
 # TechDocs site in the central AI docs repo (aiFlow.docs) and registers it as a
-# Resource of type `ai-doc` linked to the entity. The entity's "AI Actions" tab
+# Resource of type `ai-doc` linked to the entity. The entity's "Actions" tab
 # lists both this flow (Run) and the generated doc.
 apiVersion: scaffolder.backstage.io/v1beta3
 kind: Template
@@ -16,14 +16,14 @@ metadata:
   tags:
     - ai-flow
     # Extra tags let entities select this flow in bulk, e.g. an entity with
-    #   devhub.tibco.com/ai-flows: "include: [{metadata.tags: architecture}]"
+    #   devhub.tibco.com/actions: "include: [{metadata.tags: architecture}]"
     - architecture
   annotations:
-    # Which entities this flow is offered on (their AI Actions tab). Same rule
-    # syntax as an entity's devhub.tibco.com/ai-flows. Remove this annotation
+    # Which entities this flow is offered on (their Actions tab). Same rule
+    # syntax as an entity's devhub.tibco.com/actions. Remove this annotation
     # to make the flow "independent": then only entities that select it via
-    # their own devhub.tibco.com/ai-flows get it.
-    devhub.tibco.com/ai-flow-targets: |
+    # their own devhub.tibco.com/actions get it.
+    devhub.tibco.com/action-targets: |
       include:
         - kind: Component # every Component in the catalog
         # - spec.system: payments                 # bulk by system / owner / tag ...
@@ -32,7 +32,7 @@ metadata:
       #   - spec.lifecycle: experimental
     # Parameter that receives the entity ref when launched from an entity.
     # Defaults to entityRef.
-    # devhub.tibco.com/ai-flow-entity-param: entityRef
+    # devhub.tibco.com/action-entity-param: entityRef
 spec:
   owner: group:default/platform-team # change to the owning group
   type: ai-flow
@@ -43,7 +43,7 @@ spec:
       properties:
         entityRef:
           title: Entity
-          description: The entity to analyse (prefilled when started from its AI Actions tab)
+          description: The entity to analyse (prefilled when started from its Actions tab)
           type: string
           ui:field: EntityPicker
           ui:options:

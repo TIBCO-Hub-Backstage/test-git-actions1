@@ -11,7 +11,7 @@ metadata:
     - ai-flow
     - operations
   annotations:
-    devhub.tibco.com/ai-flow-targets: |
+    devhub.tibco.com/action-targets: |
       include:
         - kind: Component
           spec.lifecycle: production
@@ -25,7 +25,7 @@ spec:
       properties:
         entityRef:
           title: Entity
-          description: The entity to analyse (prefilled when started from its AI Actions tab)
+          description: The entity to analyse (prefilled when started from its Actions tab)
           type: string
           ui:field: EntityPicker
           ui:options:
