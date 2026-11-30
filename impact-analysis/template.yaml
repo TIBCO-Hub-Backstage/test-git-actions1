@@ -1,0 +1,121 @@
+# AI Flow: impact analysis.
+#
+# Runs the `impact-analysis` skill (skills/impact-analysis.yaml) against the
+# selected entity and its catalog relations, then publishes the result as a
+# TechDocs site in the central AI docs repo (aiFlow.docs) and registers it as a
+# Resource of type `ai-doc` linked to the entity. The entity's "AI Actions" tab
+# lists both this flow (Run) and the generated doc.
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: ai-impact-analysis
+  title: Impact Analysis
+  description: >-
+    Uses an LLM to analyse what is affected if this entity changes, and
+    publishes the analysis as a doc linked to the entity.
+  tags:
+    - ai-flow
+  annotations:
+    # Which entities show this flow in their AI Actions tab (comma-separated,
+    # case-insensitive). Omit target-types to match every type of the kinds.
+    devhub.tibco.com/ai-flow-target-kinds: Component,API
+    # devhub.tibco.com/ai-flow-target-types: service,website
+    # Parameter that receives the entity ref when launched from an entity.
+    # Defaults to entityRef.
+    # devhub.tibco.com/ai-flow-entity-param: entityRef
+spec:
+  owner: group:default/platform-team # change to the owning group
+  type: ai-flow
+  parameters:
+    - title: Target
+      required:
+        - entityRef
+      properties:
+        entityRef:
+          title: Entity
+          description: The entity to analyse (prefilled when started from its AI Actions tab)
+          type: string
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              - kind: [Component, API]
+        changeDescription:
+          title: Planned change
+          description: Optional. Describe the change you are planning so the analysis can focus on it.
+          type: string
+          ui:widget: textarea
+  steps:
+    - id: fetchSkill
+      name: Fetch skill
+      action: fetch:plain
+      input:
+        url: ./skills
+        targetPath: skills
+
+    - id: analyse
+      name: Run impact analysis (LLM)
+      action: ai:run-skill
+      input:
+        skillPath: skills/impact-analysis.yaml
+        entityRef: ${{ parameters.entityRef }}
+        inputs:
+          changeDescription: ${{ parameters.changeDescription }}
+
+    - id: target
+      name: Resolve AI docs repository
+      action: ai:docs:target
+
+    - id: clone
+      name: Clone AI docs repository
+      action: tibco:git:clone
+      input:
+        repoUrl: ${{ steps.target.output.repoUrl }}
+        branch: ${{ steps.target.output.branch }}
+        sourcePath: ai-docs-repo
+        failOnError: true
+
+    - id: writeDoc
+      name: Write doc
+      action: ai:doc:write
+      input:
+        sourcePath: ai-docs-repo
+        repoUrl: ${{ steps.target.output.repoUrl }}
+        branch: ${{ steps.target.output.branch }}
+        entityRef: ${{ parameters.entityRef }}
+        flowName: ${{ steps.analyse.output.skillName }}
+        title: ${{ steps.analyse.output.skillTitle }}
+        content: ${{ steps.analyse.output.result }}
+        model: ${{ steps.analyse.output.provider }}/${{ steps.analyse.output.model }}
+
+    - id: push
+      name: Commit and push doc
+      action: tibco:git:push
+      input:
+        sourcePath: ai-docs-repo
+        branch: ${{ steps.target.output.branch }}
+        commitMessage: 'AI Flow ${{ steps.analyse.output.skillName }} for ${{ parameters.entityRef }}'
+        failOnError: true
+
+    # First run of this flow on an entity registers the doc; later runs only
+    # update the committed files (the catalog/TechDocs pick the change up).
+    - id: register
+      name: Register doc in catalog
+      if: ${{ not steps.writeDoc.output.alreadyRegistered }}
+      action: catalog:register
+      input:
+        catalogInfoUrl: ${{ steps.writeDoc.output.catalogInfoUrl }}
+
+  output:
+    links:
+      - title: Open generated doc
+        icon: docs
+        url: ${{ steps.writeDoc.output.docsUrl }}
+      - title: Doc entity
+        icon: catalog
+        entityRef: ${{ steps.writeDoc.output.docEntityRef }}
+      - title: Analysed entity
+        icon: catalog
+        entityRef: ${{ parameters.entityRef }}
+    text:
+      - title: Impact analysis
+        content: ${{ steps.analyse.output.result }}
