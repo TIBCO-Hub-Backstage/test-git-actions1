@@ -55,7 +55,7 @@ spec:
 
     - id: target
       name: Resolve AI docs repository
-      action: ai:docs:target
+      action: docs:target
 
     - id: clone
       name: Clone AI docs repository
@@ -68,7 +68,7 @@ spec:
 
     - id: writeDoc
       name: Write doc
-      action: ai:doc:write
+      action: docs:write
       input:
         sourcePath: ai-docs-repo
         repoUrl: ${{ steps.target.output.repoUrl }}
