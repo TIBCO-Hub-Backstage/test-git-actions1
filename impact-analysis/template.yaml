@@ -15,11 +15,21 @@ metadata:
     publishes the analysis as a doc linked to the entity.
   tags:
     - ai-flow
+    # Extra tags let entities select this flow in bulk, e.g. an entity with
+    #   devhub.tibco.com/ai-flows: "include: [{metadata.tags: architecture}]"
+    - architecture
   annotations:
-    # Which entities show this flow in their AI Actions tab (comma-separated,
-    # case-insensitive). Omit target-types to match every type of the kinds.
-    devhub.tibco.com/ai-flow-target-kinds: Component,API
-    # devhub.tibco.com/ai-flow-target-types: service,website
+    # Which entities this flow is offered on (their AI Actions tab). Same rule
+    # syntax as an entity's devhub.tibco.com/ai-flows. Remove this annotation
+    # to make the flow "independent": then only entities that select it via
+    # their own devhub.tibco.com/ai-flows get it.
+    devhub.tibco.com/ai-flow-targets: |
+      include:
+        - kind: Component # every Component in the catalog
+        # - spec.system: payments                 # bulk by system / owner / tag ...
+        # - entityRef: resource:default/orders-db  # individual entities
+      # exclude:
+      #   - spec.lifecycle: experimental
     # Parameter that receives the entity ref when launched from an entity.
     # Defaults to entityRef.
     # devhub.tibco.com/ai-flow-entity-param: entityRef
@@ -38,7 +48,7 @@ spec:
           ui:field: EntityPicker
           ui:options:
             catalogFilter:
-              - kind: [Component, API]
+              - kind: Component
         changeDescription:
           title: Planned change
           description: Optional. Describe the change you are planning so the analysis can focus on it.
