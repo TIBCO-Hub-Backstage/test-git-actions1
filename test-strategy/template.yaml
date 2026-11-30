@@ -1,0 +1,112 @@
+# Test AI Flow: Test Strategy. Same pipeline as impact-analysis: run the
+# skill against the entity, publish the result to the AI docs repo and
+# register it as a doc linked to the entity.
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: ai-test-strategy
+  title: Test Strategy
+  description: Propose a test strategy that covers this component and its integrations.
+  tags:
+    - ai-flow
+    - quality
+  annotations:
+    devhub.tibco.com/ai-flow-targets: |
+      include:
+        - kind: Component
+      exclude:
+        - spec.lifecycle: experimental
+spec:
+  owner: group:default/platform-team
+  type: ai-flow
+  parameters:
+    - title: Target
+      required:
+        - entityRef
+      properties:
+        entityRef:
+          title: Entity
+          description: The entity to analyse (prefilled when started from its AI Actions tab)
+          type: string
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              - kind: Component
+        change:
+          title: Change under test
+          description: Optional. The change you need to test.
+          type: string
+          ui:widget: textarea
+  steps:
+    - id: fetchSkill
+      name: Fetch skill
+      action: fetch:plain
+      input:
+        url: ./skills
+        targetPath: skills
+
+    - id: analyse
+      name: Run Test Strategy (LLM)
+      action: ai:run-skill
+      input:
+        skillPath: skills/test-strategy.yaml
+        entityRef: ${{ parameters.entityRef }}
+        inputs:
+          change: ${{ parameters.change }}
+
+    - id: target
+      name: Resolve AI docs repository
+      action: ai:docs:target
+
+    - id: clone
+      name: Clone AI docs repository
+      action: tibco:git:clone
+      input:
+        repoUrl: ${{ steps.target.output.repoUrl }}
+        branch: ${{ steps.target.output.branch }}
+        sourcePath: ai-docs-repo
+        failOnError: true
+
+    - id: writeDoc
+      name: Write doc
+      action: ai:doc:write
+      input:
+        sourcePath: ai-docs-repo
+        repoUrl: ${{ steps.target.output.repoUrl }}
+        branch: ${{ steps.target.output.branch }}
+        entityRef: ${{ parameters.entityRef }}
+        flowName: ${{ steps.analyse.output.skillName }}
+        title: ${{ steps.analyse.output.skillTitle }}
+        content: ${{ steps.analyse.output.result }}
+        model: ${{ steps.analyse.output.provider }}/${{ steps.analyse.output.model }}
+
+    - id: push
+      name: Commit and push doc
+      action: tibco:git:push
+      input:
+        sourcePath: ai-docs-repo
+        branch: ${{ steps.target.output.branch }}
+        commitMessage: 'AI Flow ${{ steps.analyse.output.skillName }} for ${{ parameters.entityRef }}'
+        failOnError: true
+
+    - id: register
+      name: Register doc in catalog
+      if: ${{ not steps.writeDoc.output.alreadyRegistered }}
+      action: catalog:register
+      input:
+        catalogInfoUrl: ${{ steps.writeDoc.output.catalogInfoUrl }}
+
+  output:
+    links:
+      - title: Open generated doc
+        icon: docs
+        url: ${{ steps.writeDoc.output.docsUrl }}
+      - title: Doc entity
+        icon: catalog
+        entityRef: ${{ steps.writeDoc.output.docEntityRef }}
+      - title: Analysed entity
+        icon: catalog
+        entityRef: ${{ parameters.entityRef }}
+    text:
+      - title: Test Strategy
+        content: ${{ steps.analyse.output.result }}

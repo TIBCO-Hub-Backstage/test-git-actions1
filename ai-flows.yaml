@@ -1,0 +1,20 @@
+# Registers every test AI Flow in this repo with a single URL:
+# Catalog > Register Existing Component > paste the URL of this file.
+apiVersion: backstage.io/v1alpha1
+kind: Location
+metadata:
+  name: test-ai-flows
+  description: All test AI Flow templates
+spec:
+  targets:
+    - ./impact-analysis/template.yaml
+    - ./reuse-or-build/template.yaml
+    - ./data-lineage/template.yaml
+    - ./api-version-diff/template.yaml
+    - ./security-review/template.yaml
+    - ./dependency-risk/template.yaml
+    - ./tech-debt-assessment/template.yaml
+    - ./documentation-gap/template.yaml
+    - ./test-strategy/template.yaml
+    - ./migration-plan/template.yaml
+    - ./incident-runbook/template.yaml

@@ -1,0 +1,111 @@
+# Test AI Flow: Incident Runbook. Same pipeline as impact-analysis: run the
+# skill against the entity, publish the result to the AI docs repo and
+# register it as a doc linked to the entity.
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: ai-incident-runbook
+  title: Incident Runbook
+  description: Draft an incident runbook for this production component.
+  tags:
+    - ai-flow
+    - operations
+  annotations:
+    devhub.tibco.com/ai-flow-targets: |
+      include:
+        - kind: Component
+          spec.lifecycle: production
+spec:
+  owner: group:default/platform-team
+  type: ai-flow
+  parameters:
+    - title: Target
+      required:
+        - entityRef
+      properties:
+        entityRef:
+          title: Entity
+          description: The entity to analyse (prefilled when started from its AI Actions tab)
+          type: string
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              - kind: Component
+        symptom:
+          title: Symptom
+          description: Optional. A failure mode to focus on (e.g. high latency).
+          type: string
+          ui:widget: textarea
+  steps:
+    - id: fetchSkill
+      name: Fetch skill
+      action: fetch:plain
+      input:
+        url: ./skills
+        targetPath: skills
+
+    - id: analyse
+      name: Run Incident Runbook (LLM)
+      action: ai:run-skill
+      input:
+        skillPath: skills/incident-runbook.yaml
+        entityRef: ${{ parameters.entityRef }}
+        inputs:
+          symptom: ${{ parameters.symptom }}
+
+    - id: target
+      name: Resolve AI docs repository
+      action: ai:docs:target
+
+    - id: clone
+      name: Clone AI docs repository
+      action: tibco:git:clone
+      input:
+        repoUrl: ${{ steps.target.output.repoUrl }}
+        branch: ${{ steps.target.output.branch }}
+        sourcePath: ai-docs-repo
+        failOnError: true
+
+    - id: writeDoc
+      name: Write doc
+      action: ai:doc:write
+      input:
+        sourcePath: ai-docs-repo
+        repoUrl: ${{ steps.target.output.repoUrl }}
+        branch: ${{ steps.target.output.branch }}
+        entityRef: ${{ parameters.entityRef }}
+        flowName: ${{ steps.analyse.output.skillName }}
+        title: ${{ steps.analyse.output.skillTitle }}
+        content: ${{ steps.analyse.output.result }}
+        model: ${{ steps.analyse.output.provider }}/${{ steps.analyse.output.model }}
+
+    - id: push
+      name: Commit and push doc
+      action: tibco:git:push
+      input:
+        sourcePath: ai-docs-repo
+        branch: ${{ steps.target.output.branch }}
+        commitMessage: 'AI Flow ${{ steps.analyse.output.skillName }} for ${{ parameters.entityRef }}'
+        failOnError: true
+
+    - id: register
+      name: Register doc in catalog
+      if: ${{ not steps.writeDoc.output.alreadyRegistered }}
+      action: catalog:register
+      input:
+        catalogInfoUrl: ${{ steps.writeDoc.output.catalogInfoUrl }}
+
+  output:
+    links:
+      - title: Open generated doc
+        icon: docs
+        url: ${{ steps.writeDoc.output.docsUrl }}
+      - title: Doc entity
+        icon: catalog
+        entityRef: ${{ steps.writeDoc.output.docEntityRef }}
+      - title: Analysed entity
+        icon: catalog
+        entityRef: ${{ parameters.entityRef }}
+    text:
+      - title: Incident Runbook
+        content: ${{ steps.analyse.output.result }}
