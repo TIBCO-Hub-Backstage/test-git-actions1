@@ -1,10 +1,14 @@
 # AI Flow: impact analysis.
 #
 # Runs the `impact-analysis` skill (skills/impact-analysis.yaml) against the
-# selected entity and its catalog relations, then publishes the result as a
-# TechDocs site in the central AI docs repo (aiFlow.docs) and registers it as a
-# Resource of type `ai-doc` linked to the entity. The entity's "Actions" tab
-# lists both this flow (Run) and the generated doc.
+# selected entity: the LLM walks the live catalog graph with read-only catalog
+# tools (the Dev Hub MCP tools, run as the current user), classifies impact
+# tiers and writes a report. The report is published as a TechDocs site in the
+# generated docs repo (tibco.generatedDocs) and registered as a Resource of
+# type `ai-doc` linked to the entity. The entity's "Actions" tab lists both
+# this flow (Run) and the generated doc.
+#
+# Needs an LLM provider whose model supports tool calling (tibco.aiFlow).
 apiVersion: scaffolder.backstage.io/v1beta3
 kind: Template
 metadata:
@@ -25,7 +29,10 @@ metadata:
     # their own devhub.tibco.com/actions get it.
     devhub.tibco.com/action-targets: |
       include:
-        - kind: Component # every Component in the catalog
+        - kind: API
+        - kind: Component
+        - kind: Resource
+        - kind: System
         # - spec.system: payments                 # bulk by system / owner / tag ...
         # - entityRef: resource:default/orders-db  # individual entities
       # exclude:
@@ -48,7 +55,7 @@ spec:
           ui:field: EntityPicker
           ui:options:
             catalogFilter:
-              - kind: Component
+              - kind: [API, Component, Resource, System]
         changeDescription:
           title: Planned change
           description: Optional. Describe the change you are planning so the analysis can focus on it.
