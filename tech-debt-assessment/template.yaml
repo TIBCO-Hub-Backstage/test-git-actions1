@@ -46,7 +46,7 @@ spec:
 
     - id: analyse
       name: Run Tech Debt Assessment (LLM)
-      action: ai:run-skill
+      action: tibco:ai:run-skill
       input:
         skillPath: skills/tech-debt-assessment.yaml
         entityRef: ${{ parameters.entityRef }}
@@ -55,7 +55,7 @@ spec:
 
     - id: target
       name: Resolve AI docs repository
-      action: docs:target
+      action: tibco:docs:target
 
     - id: clone
       name: Clone AI docs repository
@@ -68,7 +68,7 @@ spec:
 
     - id: writeDoc
       name: Write doc
-      action: docs:write
+      action: tibco:docs:write
       input:
         sourcePath: ai-docs-repo
         repoUrl: ${{ steps.target.output.repoUrl }}
