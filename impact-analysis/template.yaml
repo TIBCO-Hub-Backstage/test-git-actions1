@@ -73,7 +73,7 @@ spec:
       name: Run impact analysis (LLM)
       action: tibco:ai:run-skill
       input:
-        skillPath: skills/impact-analysis.yaml
+        skillPath: skills/impact-analysis
         entityRef: ${{ parameters.entityRef }}
         inputs:
           changeDescription: ${{ parameters.changeDescription }}
