@@ -1,12 +1,17 @@
 # AI Flow: impact analysis.
 #
-# Runs the `impact-analysis` skill (skills/impact-analysis.yaml) against the
-# selected entity: the LLM walks the live catalog graph with read-only catalog
-# tools (the Dev Hub MCP tools, run as the current user), classifies impact
-# tiers and writes a report. The report is published as a TechDocs site in the
-# generated docs repo (tibco.generatedDocs) and registered as a Resource of
-# type `ai-doc` linked to the entity. The entity's "Actions" tab lists both
-# this flow (Run) and the generated doc.
+# Runs the `impact-analysis` skill (skills/impact-analysis/SKILL.md) against
+# the selected entity: the LLM walks the live catalog graph with read-only
+# catalog tools (the Dev Hub MCP tools, run as the current user), classifies
+# impact tiers and writes a report. The report is published as a TechDocs site
+# and registered as a Resource of type `ai-doc` linked to the entity. The
+# entity's "Actions" tab lists both this flow (Run) and the generated doc.
+#
+# Where the report is published is chosen in the form:
+#   - an existing repository (default),
+#   - a new repository (created by this flow), or
+#   - the organization's AI docs repository, if an admin configured one
+#     (tibco.generatedDocs).
 #
 # Needs an LLM provider whose model supports tool calling (tibco.aiFlow).
 apiVersion: scaffolder.backstage.io/v1beta3
@@ -61,6 +66,74 @@ spec:
           description: Optional. Describe the change you are planning so the analysis can focus on it.
           type: string
           ui:widget: textarea
+
+    - title: Where to publish the report
+      required:
+        - docsLocation
+      properties:
+        docsLocation:
+          title: Publish the report to
+          type: string
+          enum:
+            - existing
+            - new
+            - central
+          enumNames:
+            - An existing repository
+            - A new repository
+            - "The organization's AI docs repository (configured by your admin)"
+          default: existing
+          ui:widget: radio
+      dependencies:
+        docsLocation:
+          oneOf:
+            - properties:
+                docsLocation:
+                  enum: [existing]
+                repoUrl:
+                  title: Repository
+                  type: string
+                  description: >-
+                    An existing repository you can push to. The report is added
+                    under <namespace>/<kind>/<name>/impact-analysis/; re-running
+                    the flow on the same entity updates it.
+                  ui:field: RepoUrlPicker
+                  ui:options:
+                    allowedHosts:
+                      - github.com
+                branch:
+                  title: Branch
+                  type: string
+                  description: Branch to commit the report to
+                  default: main
+              required:
+                - repoUrl
+                - branch
+            - properties:
+                docsLocation:
+                  enum: [new]
+                newRepoUrl:
+                  title: New repository
+                  type: string
+                  description: Owner and name of the repository to create. It must not exist yet.
+                  ui:field: RepoUrlPicker
+                  ui:options:
+                    allowedHosts:
+                      - github.com
+                repoVisibility:
+                  title: Visibility
+                  type: string
+                  enum:
+                    - private
+                    - internal
+                    - public
+                  default: private
+              required:
+                - newRepoUrl
+            - properties:
+                docsLocation:
+                  enum: [central]
+
   steps:
     - id: fetchSkill
       name: Fetch skill
@@ -68,6 +141,39 @@ spec:
       input:
         url: ./skills
         targetPath: skills
+
+    # -------------------------------------------- get the target repository --
+    # Done before the LLM step, so a missing or inaccessible repository fails
+    # the run before any LLM tokens are spent.
+    # The organization's AI docs repository (tibco.generatedDocs). Fails with a
+    # clear message if an admin has not configured one.
+    - id: target
+      name: Resolve the organization's AI docs repository
+      if: ${{ parameters.docsLocation == 'central' }}
+      action: tibco:docs:target
+
+    - id: cloneCentral
+      name: Clone the AI docs repository
+      if: ${{ parameters.docsLocation == 'central' }}
+      action: tibco:git:clone
+      input:
+        repoUrl: ${{ steps.target.output.cloneUrl }}
+        branch: ${{ steps.target.output.branch }}
+        sourcePath: ai-docs-repo
+        failOnError: true
+
+    - id: cloneExisting
+      name: Clone the selected repository
+      if: ${{ parameters.docsLocation == 'existing' }}
+      action: tibco:git:clone
+      input:
+        repoUrl: ${{ "https://" + (parameters.repoUrl | parseRepoUrl).host + "/" + (parameters.repoUrl | parseRepoUrl).owner + "/" + (parameters.repoUrl | parseRepoUrl).repo }}
+        branch: ${{ parameters.branch }}
+        sourcePath: ai-docs-repo
+        failOnError: true
+
+    # A new repository has nothing to clone: the doc is written into an empty
+    # workspace folder, which publish:github turns into the new repository.
 
     - id: analyse
       name: Run impact analysis (LLM)
@@ -78,40 +184,49 @@ spec:
         inputs:
           changeDescription: ${{ parameters.changeDescription }}
 
-    - id: target
-      name: Resolve AI docs repository
-      action: tibco:docs:target
-
-    - id: clone
-      name: Clone AI docs repository
-      action: tibco:git:clone
-      input:
-        repoUrl: ${{ steps.target.output.repoUrl }}
-        branch: ${{ steps.target.output.branch }}
-        sourcePath: ai-docs-repo
-        failOnError: true
-
+    # ------------------------------------------------------- write the doc --
+    # repoUrl / branch: where the doc will live, used for its catalog links.
     - id: writeDoc
       name: Write doc
       action: tibco:docs:write
       input:
         sourcePath: ai-docs-repo
-        repoUrl: ${{ steps.target.output.repoUrl }}
-        branch: ${{ steps.target.output.branch }}
+        repoUrl: >-
+          ${{ steps.target.output.repoUrl if parameters.docsLocation == 'central'
+          else (("https://" + (parameters.newRepoUrl | parseRepoUrl).host + "/" + (parameters.newRepoUrl | parseRepoUrl).owner + "/" + (parameters.newRepoUrl | parseRepoUrl).repo)
+          if parameters.docsLocation == 'new'
+          else ("https://" + (parameters.repoUrl | parseRepoUrl).host + "/" + (parameters.repoUrl | parseRepoUrl).owner + "/" + (parameters.repoUrl | parseRepoUrl).repo)) }}
+        branch: >-
+          ${{ steps.target.output.branch if parameters.docsLocation == 'central'
+          else ('main' if parameters.docsLocation == 'new' else parameters.branch) }}
         entityRef: ${{ parameters.entityRef }}
         flowName: ${{ steps.analyse.output.skillName }}
         title: ${{ steps.analyse.output.skillTitle }}
         content: ${{ steps.analyse.output.result }}
         model: ${{ steps.analyse.output.provider }}/${{ steps.analyse.output.model }}
 
+    # ------------------------------------------------------------ publish --
     - id: push
       name: Commit and push doc
+      if: ${{ parameters.docsLocation != 'new' }}
       action: tibco:git:push
       input:
         sourcePath: ai-docs-repo
-        branch: ${{ steps.target.output.branch }}
+        branch: ${{ steps.target.output.branch if parameters.docsLocation == 'central' else parameters.branch }}
         commitMessage: 'AI Flow ${{ steps.analyse.output.skillName }} for ${{ parameters.entityRef }}'
         failOnError: true
+
+    - id: publishNew
+      name: Create the repository and push doc
+      if: ${{ parameters.docsLocation == 'new' }}
+      action: publish:github
+      input:
+        repoUrl: ${{ parameters.newRepoUrl }}
+        sourcePath: ai-docs-repo
+        defaultBranch: main
+        repoVisibility: ${{ parameters.repoVisibility }}
+        description: 'AI Flow docs generated by TIBCO Developer Hub'
+        gitCommitMessage: 'AI Flow ${{ steps.analyse.output.skillName }} for ${{ parameters.entityRef }}'
 
     # First run of this flow on an entity registers the doc; later runs only
     # update the committed files (the catalog/TechDocs pick the change up).
@@ -130,6 +245,9 @@ spec:
       - title: Doc entity
         icon: catalog
         entityRef: ${{ steps.writeDoc.output.docEntityRef }}
+      - title: Doc in the repository
+        icon: github
+        url: ${{ steps.writeDoc.output.catalogInfoUrl | replace("catalog-info.yaml", "docs/index.md") }}
       - title: Analysed entity
         icon: catalog
         entityRef: ${{ parameters.entityRef }}
