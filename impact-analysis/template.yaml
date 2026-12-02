@@ -39,9 +39,13 @@ metadata:
         - kind: Resource
         - kind: System
         # - spec.system: payments                 # bulk by system / owner / tag ...
-        # - entityRef: resource:default/orders-db  # individual entities
+        # - entityRef: resource:default/orders-db  # an individual entity
+        # - entityRef:                             # several entities (any of them)
+        #     [api:default/orders-api, resource:default/orders-db, billing]
+        # A short ref defaults to component:default/<name> (billing above).
       # exclude:
       #   - spec.lifecycle: experimental
+      #   - entityRef: [component:default/legacy-a, component:default/legacy-b]
     # Parameter that receives the entity ref when launched from an entity.
     # Defaults to entityRef.
     # devhub.tibco.com/action-entity-param: entityRef
