@@ -23,9 +23,12 @@ prompt: |
   change, offering the choices "Breaking API change", "Additive change",
   "Decommission" and "General analysis"; without an answer, analyse the
   impact of changing this entity in general, covering additive and breaking
-  changes). When you ask, and the subject has more than one direct consumer,
-  also ask in the same call which of them matter most (multiSelect, the
-  consumers' names as choices), and give those the most detail:
+  changes). When you ask, ask a second question in the same call
+  (multiSelect): if the subject has more than one direct consumer, which of
+  them matter most (their names as choices); otherwise what the report
+  should focus on (choices "Consumers and APIs", "Data and resources",
+  "Deployment and operations", "Teams to notify"). Give those the most
+  detail:
   <planned_change>
   {{ inputs.changeDescription }}
   </planned_change>
