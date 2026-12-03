@@ -1,0 +1,130 @@
+# Duplicate entity: a small template to try background actions.
+#
+# Run on an entity's Actions tab (or the topology's Smart Actions) starts it
+# without its form: every input is filled from the entity, so Run asks for a
+# one-click confirmation (devhub.tibco.com/action-run: background) and the
+# progress is in the task list.
+#
+# It writes a copy of the entity, named <name>-copy-<run id>, to the
+# organization's AI docs repository (tibco.generatedDocs, so no repository
+# has to be asked for), pushes it and registers it in the catalog. The copy
+# is annotated with the entity it was copied from.
+#
+# Needs tibco.generatedDocs (repoUrl, branch) and a GitHub integration that
+# can push to that repository.
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: duplicate-entity
+  title: Duplicate Entity
+  description: >-
+    Creates a copy of this entity in the catalog. Runs in the background from
+    the entity's Actions.
+  tags:
+    - example
+  annotations:
+    # Offered on these entities' Actions tab and Smart Actions.
+    devhub.tibco.com/action-targets: |
+      include:
+        - kind: [Component, API, Resource, System]
+    # Run starts it after a confirmation, without the form, when every
+    # required input can be filled from the entity and defaults.
+    devhub.tibco.com/action-run: background
+spec:
+  owner: group:default/platform-team # change to the owning group
+  type: example
+
+  parameters:
+    - title: Entity to copy
+      required:
+        - entityRef
+      properties:
+        entityRef:
+          title: Entity
+          description: The entity to copy (prefilled when run from it)
+          type: string
+          ui:field: EntityPicker
+          ui:options:
+            catalogFilter:
+              - kind: [Component, API, Resource, System]
+        # Read from the entity (ui:field EntityValue); shown in the
+        # confirmation and editable in the form.
+        sourceTitle:
+          title: Title
+          description: Title of the entity; the copy is titled "Copy of <title>"
+          type: string
+          ui:field: EntityValue
+          ui:options:
+            from: entityRef
+            path: metadata.title
+        owner:
+          title: Owner
+          description: Owner of the entity (the copy keeps it)
+          type: string
+          ui:field: EntityValue
+          ui:options:
+            path: spec.owner
+
+  steps:
+    - id: fetch
+      name: Read the entity
+      action: catalog:fetch
+      input:
+        entityRef: ${{ parameters.entityRef }}
+
+    - id: target
+      name: Resolve the organization's docs repository
+      action: tibco:docs:target
+
+    - id: clone
+      name: Clone the repository
+      action: tibco:git:clone
+      input:
+        repoUrl: ${{ steps.target.output.cloneUrl }}
+        branch: ${{ steps.target.output.branch }}
+        sourcePath: repo
+        failOnError: true
+
+    # The copy's name: <name>-copy-<first 8 characters of the run id>, so
+    # every run makes a new entity.
+    - id: write
+      name: Write the copy
+      action: catalog:write
+      input:
+        filePath: repo/duplicates/${{ steps.fetch.output.entity.metadata.namespace }}/${{ steps.fetch.output.entity.kind | lower }}/${{ steps.fetch.output.entity.metadata.name | truncate(40, true, '') }}-copy-${{ context.task.id | truncate(8, true, '') }}/catalog-info.yaml
+        entity:
+          apiVersion: ${{ steps.fetch.output.entity.apiVersion }}
+          kind: ${{ steps.fetch.output.entity.kind }}
+          metadata:
+            name: ${{ steps.fetch.output.entity.metadata.name | truncate(40, true, '') }}-copy-${{ context.task.id | truncate(8, true, '') }}
+            namespace: ${{ steps.fetch.output.entity.metadata.namespace }}
+            title: Copy of ${{ parameters.sourceTitle or steps.fetch.output.entity.metadata.name }}
+            description: ${{ steps.fetch.output.entity.metadata.description }}
+            tags: ${{ steps.fetch.output.entity.metadata.tags }}
+            annotations:
+              devhub.tibco.com/duplicate-of: ${{ parameters.entityRef }}
+          spec: ${{ steps.fetch.output.entity.spec }}
+
+    - id: push
+      name: Commit and push
+      action: tibco:git:push
+      input:
+        sourcePath: repo
+        branch: ${{ steps.target.output.branch }}
+        commitMessage: 'Duplicate ${{ parameters.entityRef }}'
+        failOnError: true
+
+    - id: register
+      name: Register the copy
+      action: catalog:register
+      input:
+        catalogInfoUrl: ${{ steps.target.output.repoUrl }}/blob/${{ steps.target.output.branch }}/duplicates/${{ steps.fetch.output.entity.metadata.namespace }}/${{ steps.fetch.output.entity.kind | lower }}/${{ steps.fetch.output.entity.metadata.name | truncate(40, true, '') }}-copy-${{ context.task.id | truncate(8, true, '') }}/catalog-info.yaml
+
+  output:
+    links:
+      - title: Open the copy
+        icon: catalog
+        entityRef: ${{ steps.register.output.entityRef }}
+      - title: Original entity
+        icon: catalog
+        entityRef: ${{ parameters.entityRef }}

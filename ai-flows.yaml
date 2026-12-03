@@ -18,3 +18,4 @@ spec:
     - ./test-strategy/template.yaml
     - ./migration-plan/template.yaml
     - ./incident-runbook/template.yaml
+    - ./duplicate-entity/template.yaml
