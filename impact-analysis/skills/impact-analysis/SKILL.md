@@ -23,7 +23,9 @@ prompt: |
   change, offering the choices "Breaking API change", "Additive change",
   "Decommission" and "General analysis"; without an answer, analyse the
   impact of changing this entity in general, covering additive and breaking
-  changes):
+  changes). When you ask, and the subject has more than one direct consumer,
+  also ask in the same call which of them matter most (multiSelect, the
+  consumers' names as choices), and give those the most detail:
   <planned_change>
   {{ inputs.changeDescription }}
   </planned_change>
@@ -57,8 +59,8 @@ an API, component, resource or system.
 This skill runs in two places with the same method:
 
 - **In Developer Hub (AI Flow)**: the subject, its catalog definition, its
-  direct relations and the planned change are given in the request. Nothing
-  can be asked mid-run.
+  direct relations and the planned change are given in the request. A
+  missing planned change can be asked once mid-run, with `AskUserQuestion`.
 - **In a coding agent** (Claude Code, ...) connected to Developer Hub's MCP
   server: if the user did not give the subject or the planned change, ask
   for them, then fetch the subject with `get-catalog-entity`.
