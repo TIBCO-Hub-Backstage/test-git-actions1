@@ -49,6 +49,12 @@ metadata:
     # Parameter that receives the entity ref when launched from an entity.
     # Defaults to entityRef.
     # devhub.tibco.com/action-entity-param: entityRef
+    # Run starts the flow after a one-click confirmation, without the form,
+    # when every required input can be filled from the entity and defaults.
+    # Here that needs docsLocation to default to `central` (an admin
+    # configured tibco.generatedDocs); with `existing` the form opens to ask
+    # for the repository.
+    # devhub.tibco.com/action-run: background
 spec:
   owner: group:default/platform-team # change to the owning group
   type: ai-flow
@@ -65,6 +71,17 @@ spec:
           ui:options:
             catalogFilter:
               - kind: [API, Component, Resource, System]
+        # Read from the selected entity (ui:field EntityValue): links only
+        # pass the entity ref, the template asks the catalog for the rest.
+        # Editable; a value the user typed is kept.
+        audience:
+          title: Report for
+          description: Team that will act on the report
+          type: string
+          ui:field: EntityValue
+          ui:options:
+            from: entityRef
+            path: spec.owner
         changeDescription:
           title: Planned change
           description: Optional. Describe the change you are planning so the analysis can focus on it.
@@ -187,6 +204,7 @@ spec:
         entityRef: ${{ parameters.entityRef }}
         inputs:
           changeDescription: ${{ parameters.changeDescription }}
+          audience: ${{ parameters.audience }}
 
     # ------------------------------------------------------- write the doc --
     # repoUrl / branch: where the doc will live, used for its catalog links.

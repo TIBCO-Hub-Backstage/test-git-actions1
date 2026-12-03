@@ -8,17 +8,31 @@ description: >
 allowed-tools: >-
   mcp__devhub__catalog.get-catalog-entity,
   mcp__devhub__catalog.query-catalog-entities,
-  mcp__devhub__catalog.get-catalog-model-description
+  mcp__devhub__catalog.get-catalog-model-description,
+  AskUserQuestion
 # Dev Hub (tibco:ai:run-skill) only - coding agents ignore these keys.
 maxToolCalls: 40
+askUser:
+  maxQuestions: 1
+  timeoutMinutes: 10
+  onTimeout: assume
 prompt: |
   Write an impact analysis for {{ entityRef }}.
 
-  Planned change (may be empty - if so, analyse the impact of changing this
-  entity in general, covering additive and breaking changes):
+  Planned change (may be empty - if so, ask the user once what they plan to
+  change, offering the choices "Breaking API change", "Additive change",
+  "Decommission" and "General analysis"; without an answer, analyse the
+  impact of changing this entity in general, covering additive and breaking
+  changes):
   <planned_change>
   {{ inputs.changeDescription }}
   </planned_change>
+
+  The report is for (may be empty - then for the subject's owner):
+  <audience>
+  {{ inputs.audience }}
+  </audience>
+  Address the recommendations to them, and list other teams to notify.
 
   The subject's catalog definition:
   <entity>
@@ -92,6 +106,7 @@ changes.
    toward the subject.
 3. **Classify every entity into a tier.** Direction and contract semantics
    matter:
+
    - Subject is an **API**:
      - apiProvidedBy (the implementing component) -> RED Direct: must
        implement any contract change.
